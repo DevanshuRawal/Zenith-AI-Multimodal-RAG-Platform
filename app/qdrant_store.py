@@ -107,10 +107,7 @@ class QdrantVectorStore:
         return {token: value / normalizer for token, value in counts.items()}
 
     def add_document(self, chunk_id: str, content: str, metadata: Dict[str, Any]):
-        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
-        if self.client is None and lightweight:
-            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
-        elif self.client is None:
+        if self.client is None:
             self.fallback_store.append({
                 "chunk_id": chunk_id,
                 "content": content,
@@ -146,10 +143,7 @@ class QdrantVectorStore:
         top_k: int = 5,
         metadata_filter: Dict[str, Any] | None = None,
     ):
-        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
-        if self.client is None and lightweight:
-            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
-        elif self.client is None:
+        if self.client is None:
             query_vec = self._embedding_from_text(query)
             if not query_vec:
                 return []

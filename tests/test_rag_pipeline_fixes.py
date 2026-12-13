@@ -416,3 +416,23 @@ def test_direct_question_multipart_and_low_confidence_abstention():
     unrelated_q = "What is the CEO's favorite color?"
     abstain_resp = generator.generate(unrelated_q, context, query_type=QueryType.DIRECT_QUESTION)
     assert "do not contain an exact match" in abstain_resp
+
+
+def test_lightweight_mode_ingest_and_search(monkeypatch):
+    monkeypatch.setenv("LIGHTWEIGHT_MODE", "true")
+    store = QdrantVectorStore()
+    assert store.client is None
+    assert store.model is None
+
+    store.add_document(
+        chunk_id="cv.pdf::0",
+        content="Devanshu Rawal is an AI Engineer skilled in Python and FastAPI.",
+        metadata={"document_name": "cv.pdf"},
+    )
+    hits = store.search("Python FastAPI AI Engineer", top_k=3)
+    assert len(hits) == 1
+    assert hits[0]["chunk_id"] == "cv.pdf::0"
+
+    reranker = CrossEncoderReranker("cross-encoder/ms-marco-MiniLM-L-6-v2")
+    scores = reranker.score("Python FastAPI", [hits[0]["content"]])
+    assert len(scores) == 1

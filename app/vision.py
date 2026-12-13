@@ -20,6 +20,8 @@ class HuggingFaceImageCaptioner:
     def caption(self, image_bytes: bytes) -> str:
         token = os.getenv("HUGGINGFACEHUB_API_TOKEN")
         if not token:
+            if os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes"):
+                return "Embedded document image or diagram."
             raise VisionConfigurationError(
                 "HUGGINGFACEHUB_API_TOKEN is required to caption diagrams."
             )
