@@ -79,6 +79,7 @@ class QueryResponse(BaseModel):
     session_id: Optional[str] = None
     interaction_id: Optional[str] = None
     context: Optional[str] = None
+    query_type: Optional[str] = None
 
 
 class FeedbackSubmission(BaseModel):

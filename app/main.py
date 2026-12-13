@@ -366,6 +366,8 @@ async def query_document(payload: QueryRequest):
         sources=sources,
         session_id=payload.session_id,
         interaction_id=interaction_id,
+        context=result.get("context"),
+        query_type=result.get("query_type"),
     )
 
 

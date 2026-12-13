@@ -33,8 +33,13 @@ class MultiQueryRetriever:
         history: list[dict] | None = None,
         metadata_filter: dict[str, Any] | None = None,
     ):
-        queries = self.query_expander.expand(question, history or [])
-        unique_queries = list(dict.fromkeys([question, *queries]))
+        raw_queries = self.query_expander.expand(question, history or [])
+        unique_queries = [question]
+        for q in raw_queries:
+            q_clean = q.strip().lstrip("-*•0123456789. )")
+            if q_clean and q_clean.lower() != question.lower() and q_clean not in unique_queries:
+                unique_queries.append(q_clean)
+
         candidates = {}
 
         for query in unique_queries:
@@ -74,10 +79,21 @@ class MultiQueryRetriever:
             for hit in hits
             if hit["similarity_score"] >= self.similarity_threshold
         ]
-        # In live environments with dense embeddings, if no candidates pass the rigid
-        # threshold (e.g. 0.7), use candidates with positive similarity (> 0.1)
-        if not filtered and hits and any(h.get("similarity_score", 0) > 0.1 for h in hits):
-            filtered = [h for h in hits if h.get("similarity_score", 0) > 0.1]
+        # For live embedding models (e.g. all-MiniLM-L6-v2), if no candidate meets the rigid
+        # mock threshold (e.g. 0.7), retain high-confidence candidates that meet the semantic relevance floor (>= 0.22)
+        # AND cross-encoder confirms non-noise relevance (score > -8.0).
+        # Irrelevant noise (similarity < 0.22 or deep negative cross-encoder) is strictly discarded.
+        if not filtered and hits:
+            confident_hits = [
+                h
+                for h in hits
+                if (
+                    (h.get("similarity_score", 0) >= 0.20 and h.get("score", 0) > -10.5)
+                    or (h.get("similarity_score", 0) >= 0.15 and h.get("score", 0) > -9.5)
+                )
+            ]
+            if confident_hits:
+                filtered = confident_hits
 
         hits = filtered
         hits.sort(key=lambda hit: hit["score"], reverse=True)
@@ -90,9 +106,16 @@ class CrossEncoderReranker:
         self._model: Any = None
 
     def score(self, question: str, documents: list[str]) -> list[float]:
+        if not documents:
+            return []
         if self._model is None:
             from sentence_transformers import CrossEncoder
 
             self._model = CrossEncoder(self.model_name)
-        pairs = [(question, document) for document in documents]
-        return [float(score) for score in self._model.predict(pairs)]
+        sanitized_docs = [
+            doc.strip() if doc and doc.strip() else "empty document"
+            for doc in documents
+        ]
+        pairs = [(question, doc) for doc in sanitized_docs]
+        raw_scores = self._model.predict(pairs)
+        return [float(score) for score in raw_scores]

@@ -11,15 +11,26 @@ except ImportError:  # pragma: no cover
     pymupdf = None
 
 
-def extract_text_from_pdf(file_path: str) -> str:
+def extract_pdf_pages(file_path: str) -> list[dict]:
+    """Extract text page-by-page from a PDF, rejoining hyphenated words and normalizing paragraph boundaries."""
     if pymupdf is None:
         raise RuntimeError("PyMuPDF is not installed. Install requirements to parse PDF files.")
 
     pages = []
     with pymupdf.open(file_path) as document:
-        for page in document:
-            pages.append(page.get_text("text") or "")
-    return "\n\n".join(pages)
+        for page_number, page in enumerate(document, start=1):
+            raw = page.get_text("text") or ""
+            # Rejoin hyphenated line wraps (e.g. 'archi-\ntecture' -> 'architecture')
+            cleaned = re.sub(r"(\w+)-\n(\w+)", r"\1\2", raw)
+            # Normalize soft line breaks inside sentences while keeping paragraph breaks
+            cleaned = re.sub(r"(?<!\n)\n(?!\n)", " ", cleaned)
+            pages.append({"page_number": page_number, "text": cleaned.strip()})
+    return pages
+
+
+def extract_text_from_pdf(file_path: str) -> str:
+    pages = extract_pdf_pages(file_path)
+    return "\n\n".join(p["text"] for p in pages)
 
 
 def extract_pdf_images(file_path: str) -> list[dict]:
@@ -95,6 +106,100 @@ def chunk_text_with_locations(
         if end >= len(normalized):
             break
         start = end - overlap
+    return chunks
+
+
+def chunk_text_sentence_aware(
+    text: str,
+    chunk_size: int = MAX_CHUNK_SIZE,
+    overlap: int = CHUNK_OVERLAP,
+    page_number: int | None = None,
+) -> list[dict]:
+    """Chunk text respecting sentence boundaries, paragraph structures, and metadata."""
+    if not text or not text.strip():
+        return []
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be greater than zero.")
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("overlap must be non-negative and smaller than chunk_size.")
+
+    # Split into atomic sentences and list elements
+    sentence_matches = list(
+        re.finditer(
+            r"(?:(?<=[.!?])\s+(?=[A-Z0-9`\-\*]))|(?:\n\s*[-*•]\s*)|(?:\n\s*#+\s*)|\n\n+",
+            text,
+        )
+    )
+
+    sentences = []
+    last_idx = 0
+    for match in sentence_matches:
+        raw_part = text[last_idx:match.start()]
+        part = raw_part.strip()
+        if part:
+            s_start = last_idx + len(raw_part) - len(raw_part.lstrip())
+            s_end = last_idx + len(raw_part.rstrip())
+            sentences.append((part, s_start, max(s_start, s_end - 1)))
+        last_idx = match.end()
+    raw_trailing = text[last_idx:]
+    trailing = raw_trailing.strip()
+    if trailing:
+        t_start = last_idx + len(raw_trailing) - len(raw_trailing.lstrip())
+        t_end = last_idx + len(raw_trailing.rstrip())
+        sentences.append((trailing, t_start, max(t_start, t_end - 1)))
+
+    if not sentences:
+        # Fall back to character/token chunking if no clear sentence delimiter found
+        fallback_chunks = chunk_text_with_locations(text, chunk_size, overlap)
+        for c in fallback_chunks:
+            c["page_number"] = page_number
+        return fallback_chunks
+
+    chunks = []
+    current_sentences = []
+    current_char_count = 0
+
+    for sent_text, sent_start, sent_end in sentences:
+        candidate_len = current_char_count + len(sent_text) + (1 if current_sentences else 0)
+
+        # If adding this sentence exceeds chunk_size and we already have sentences in chunk:
+        if candidate_len > chunk_size and current_sentences:
+            chunk_content = " ".join(s[0] for s in current_sentences)
+            c_start = current_sentences[0][1]
+            c_end = current_sentences[-1][2]
+            chunks.append({
+                "content": chunk_content,
+                "line_start": text.count("\n", 0, c_start) + 1,
+                "line_end": text.count("\n", 0, c_end) + 1,
+                "page_number": page_number,
+            })
+
+            # Calculate overlap sentences
+            overlap_sentences = []
+            overlap_chars = 0
+            for prev_s in reversed(current_sentences):
+                if overlap_chars + len(prev_s[0]) <= overlap:
+                    overlap_sentences.insert(0, prev_s)
+                    overlap_chars += len(prev_s[0]) + 1
+                else:
+                    break
+            current_sentences = list(overlap_sentences)
+            current_char_count = sum(len(s[0]) for s in current_sentences) + max(0, len(current_sentences) - 1)
+
+        current_sentences.append((sent_text, sent_start, sent_end))
+        current_char_count += len(sent_text) + (1 if len(current_sentences) > 1 else 0)
+
+    if current_sentences:
+        chunk_content = " ".join(s[0] for s in current_sentences)
+        c_start = current_sentences[0][1]
+        c_end = current_sentences[-1][2]
+        chunks.append({
+            "content": chunk_content,
+            "line_start": text.count("\n", 0, c_start) + 1,
+            "line_end": text.count("\n", 0, c_end) + 1,
+            "page_number": page_number,
+        })
+
     return chunks
 
 

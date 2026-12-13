@@ -1,5 +1,5 @@
 # Retrieval Evaluation Report
-**Timestamp:** 2026-11-06T17:33:15.245696+00:00  
+**Timestamp:** 2026-12-13T06:00:03.792256+00:00  
 **System:** Zenith Multi-Modal Architecture Review RAG  
 **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions)  
 **Vector Store:** Qdrant Local Embedded Mode (`portalocker` SQLite)  

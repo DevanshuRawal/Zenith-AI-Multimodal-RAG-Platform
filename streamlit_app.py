@@ -63,7 +63,7 @@ with st.sidebar:
     # Fetch currently indexed documents
     indexed_doc_items = []
     try:
-        doc_resp = requests.get(f"{BACKEND_URL}/api/documents", timeout=5)
+        doc_resp = requests.get(f"{BACKEND_URL}/api/documents", timeout=0.5)
         if doc_resp.ok:
             indexed_doc_items = doc_resp.json().get("documents", [])
     except Exception:

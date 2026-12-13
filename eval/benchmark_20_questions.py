@@ -166,8 +166,43 @@ BENCHMARK_QUESTIONS = [
 ]
 
 
+def ensure_documents_indexed():
+    try:
+        resp = requests.get(f"{BACKEND_URL}/api/documents", timeout=10)
+        raw_docs = resp.json() if resp.status_code == 200 else []
+        if isinstance(raw_docs, dict):
+            raw_docs = raw_docs.get("documents", [])
+        docs = [
+            d.get("document_name") or d.get("name") or ""
+            if isinstance(d, dict)
+            else str(d)
+            for d in raw_docs
+        ]
+    except Exception as exc:
+        print(f"Failed to fetch documents: {exc}")
+        docs = []
+
+    samples = [
+        ("06_architecture_brief.pdf", Path("data/sample_documents/06_architecture_brief.pdf")),
+        ("ZENITH_PROJECT_OVERVIEW.md", Path("data/sample_documents/ZENITH_PROJECT_OVERVIEW.md")),
+    ]
+
+    for name, path in samples:
+        if name not in docs and path.exists():
+            print(f"Indexing sample document: {name}...")
+            with open(path, "rb") as f:
+                upload_resp = requests.post(
+                    f"{BACKEND_URL}/api/upload",
+                    files={"file": (name, f)},
+                    data={"document_type": "knowledge"},
+                    timeout=60,
+                )
+                print(f"  Upload result for {name}: HTTP {upload_resp.status_code}")
+
+
 def run_benchmark():
     print(f"Starting 20-Question RAG Investigation Benchmark against {BACKEND_URL}...")
+    ensure_documents_indexed()
     results = []
 
     for item in BENCHMARK_QUESTIONS:

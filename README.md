@@ -1,20 +1,20 @@
 # Zenith: Multi-Modal RAG Platform for Technical Architecture Reviews
 
-A starter for a multi-modal RAG application that ingests technical PDFs and text documents, retrieves relevant context, and uses a LangChain Hugging Face model to generate architecture reviews grounded in source evidence.
+Zenith reads a software engineering team's PDFs, architecture diagrams, codebases, and security policies to deliver verified, source-cited reviews and compliance audits like a Senior Solutions Architect.
 
 ## What this project provides
 
-- FastAPI backend for upload and query endpoints
+- FastAPI backend for upload, query, compliance review, and GitHub repository indexing endpoints
+- Query classification (`DIRECT_QUESTION`, `ARCHITECTURE_REVIEW`, `SECURITY_REVIEW`, `COMPLIANCE_REVIEW`) for task-specific, concise or structured responses
 - Qdrant vector storage with a local lexical fallback when Qdrant is unavailable
-- PyMuPDF PDF/text ingestion with 1,000-character chunks and 100-character overlap
+- Page-by-page PyMuPDF PDF/text extraction with hyphenated line-wrap repair and sentence-aware chunking (1,000-character chunks, 100-character overlap, page/line provenance)
 - Vision-model captions for embedded PDF diagrams and uploaded image files
 - Sentence-transformer embeddings and semantic retrieval when Qdrant is available
-- LLM-generated multi-query retrieval with duplicate removal
-- Similarity filtering at 0.7 followed by cross-encoder re-ranking of up to
-  20 candidates
-- Automated design compliance checks against separately indexed internal standards
+- Domain-aware multi-query expansion with duplicate removal and input sanitization
+- Similarity filtering (0.7 threshold with calibrated semantic relevance floor) followed by cross-encoder re-ranking of up to 20 candidates
+- Automated design compliance checks against separately indexed internal standards (`document_type="standard"`)
 - SQLite-backed conversation memory for follow-up questions across restarts
-- Evidence-only LangChain/Hugging Face answer generation with verified source IDs
+- Evidence-grounded LangChain/Hugging Face answer generation (with local grounded architect fallback) and strict `[chunk_id]` citation validation
 - Background GitHub repository indexing through Celery and Redis
 - Streamlit frontend for a browser-based demo
 - Docker Compose deployment for the API, worker, Redis, Streamlit UI, and Qdrant
