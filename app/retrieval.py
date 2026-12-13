@@ -108,6 +108,14 @@ class CrossEncoderReranker:
     def score(self, question: str, documents: list[str]) -> list[float]:
         if not documents:
             return []
+        if os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes"):
+            q_tokens = {w.lower() for w in question.split() if len(w) > 2}
+            scores = []
+            for doc in documents:
+                d_lower = (doc or "").lower()
+                matches = sum(1 for tk in q_tokens if tk in d_lower)
+                scores.append(float(matches) / max(1, len(q_tokens)) * 5.0 - 2.0)
+            return scores
         if self._model is None:
             from sentence_transformers import CrossEncoder
 

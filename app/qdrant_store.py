@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 import threading
 import logging
 import uuid
@@ -11,7 +12,6 @@ from typing import Any, Dict, List
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException
 from qdrant_client.http import models as qmodels
-from sentence_transformers import SentenceTransformer
 
 from app.config import (
     BASE_DIR,
@@ -40,7 +40,10 @@ class QdrantVectorStore:
         self.model = model
         self._lock = threading.RLock()
 
-        if self.client is None:
+        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
             # 1. Try remote Qdrant server if url is provided (with quick timeout)
             if url and url.startswith("http"):
                 try:
@@ -51,7 +54,10 @@ class QdrantVectorStore:
                     self.client = None
 
             # 2. If remote server is unavailable (e.g. Docker not running), use local embedded Qdrant on disk
-            if self.client is None:
+            lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
                 local_dir = storage_path or QDRANT_STORAGE_PATH
                 try:
                     Path(local_dir).mkdir(parents=True, exist_ok=True)
@@ -67,11 +73,16 @@ class QdrantVectorStore:
 
         if self.client is not None:
             if self.model is None:
+                from sentence_transformers import SentenceTransformer
+
                 self.model = SentenceTransformer(EMBEDDING_MODEL)
             self._ensure_collection()
 
     def _ensure_collection(self):
-        if self.client is None:
+        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
             return
         if not self.client.collection_exists(self.collection_name):
             self.client.create_collection(
@@ -96,7 +107,10 @@ class QdrantVectorStore:
         return {token: value / normalizer for token, value in counts.items()}
 
     def add_document(self, chunk_id: str, content: str, metadata: Dict[str, Any]):
-        if self.client is None:
+        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
             self.fallback_store.append({
                 "chunk_id": chunk_id,
                 "content": content,
@@ -132,7 +146,10 @@ class QdrantVectorStore:
         top_k: int = 5,
         metadata_filter: Dict[str, Any] | None = None,
     ):
-        if self.client is None:
+        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
             query_vec = self._embedding_from_text(query)
             if not query_vec:
                 return []
@@ -272,7 +289,10 @@ class QdrantVectorStore:
 
     def clear(self):
         self.fallback_store.clear()
-        if self.client is None:
+        lightweight = os.getenv("LIGHTWEIGHT_MODE", "false").lower() in ("true", "1", "yes")
+        if self.client is None and lightweight:
+            logger.info("LIGHTWEIGHT_MODE enabled; using local lexical fallback store.")
+        elif self.client is None:
             return
         with self._lock:
             try:
