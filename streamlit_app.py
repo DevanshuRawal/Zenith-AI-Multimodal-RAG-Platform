@@ -4,7 +4,20 @@ import uuid
 import requests
 import streamlit as st
 
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+def _resolve_backend_url() -> str:
+    env_url = os.getenv("BACKEND_URL")
+    if env_url:
+        return env_url.rstrip("/")
+    try:
+        secret_url = st.secrets.get("BACKEND_URL")
+        if secret_url:
+            return str(secret_url).rstrip("/")
+    except Exception:
+        pass
+    return "http://localhost:8000"
+
+
+BACKEND_URL = _resolve_backend_url()
 CONVERSATION_SESSION_KEY = "conversation_session_id"
 
 
@@ -112,19 +125,25 @@ with st.sidebar:
                 except Exception:
                     pass
             files = {"file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type or "application/octet-stream")}
-            response = requests.post(
-                f"{BACKEND_URL}/api/upload",
-                files=files,
-                data={"document_type": document_type},
-                timeout=60,
-            )
-            if response.ok:
-                st.session_state["active_document"] = uploaded_file.name
-                st.session_state.pop("latest_query_result", None)
-                st.success(f"✅ {response.json()['message']} Target document set to: {uploaded_file.name}")
-                st.rerun()
-            else:
-                st.error(f"Upload failed: {backend_error_detail(response)}")
+            try:
+                response = requests.post(
+                    f"{BACKEND_URL}/api/upload",
+                    files=files,
+                    data={"document_type": document_type},
+                    timeout=60,
+                )
+                if response.ok:
+                    st.session_state["active_document"] = uploaded_file.name
+                    st.session_state.pop("latest_query_result", None)
+                    st.success(f"✅ {response.json()['message']} Target document set to: {uploaded_file.name}")
+                    st.rerun()
+                else:
+                    st.error(f"Upload failed: {backend_error_detail(response)}")
+            except requests.RequestException as exc:
+                st.error(
+                    f"Backend API ({BACKEND_URL}) unreachable: {exc}. "
+                    "Ensure the FastAPI server is running and BACKEND_URL is configured."
+                )
 
     st.divider()
     st.subheader("Index a GitHub repository")
